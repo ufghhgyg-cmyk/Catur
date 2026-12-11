@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Catur</title>
+<style>
+:root{--b:min(96vw,60vh);--bg:#14202b;--l:#d7dee8;--d:#6b86a6;--tx:#e8eef5}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font-family:system-ui,sans-serif}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+h1{margin:0;font:600 26px Georgia,serif;letter-spacing:.5px}
+#st{min-height:24px;font-size:17px;text-align:center;padding:0 8px}
+#bd{display:grid;grid-template-columns:repeat(8,1fr);width:var(--b);height:var(--b);border:3px solid #2c3e50;border-radius:4px}
+.q{display:flex;align-items:center;justify-content:center;font-size:calc(var(--b)/8*.8);line-height:1;position:relative}
+.q.l{background:var(--l)}.q.d{background:var(--d)}
+.q.lm{box-shadow:inset 0 0 0 100px rgba(242,193,78,.45)}
+.q.sel{box-shadow:inset 0 0 0 100px rgba(242,193,78,.8)}
+.q.ck{box-shadow:inset 0 0 0 100px rgba(220,60,60,.65)}
+.q.tg::after{content:"";position:absolute;width:30%;height:30%;border-radius:50%;background:rgba(20,32,43,.4)}
+.q.tg.cp::after{width:88%;height:88%;background:none;border:4px solid rgba(20,32,43,.4)}
+.w{color:#fff;text-shadow:0 0 2px #000,0 0 2px #000,0 1px 2px #000}
+.k{color:#161616;text-shadow:0 0 1px #fff}
+.ct{display:flex;gap:8px}
+select,button{font:inherit;font-size:15px;padding:9px 12px;border-radius:8px;border:1px solid #3d5368;background:#1f3144;color:var(--tx)}
+button:active{background:#2c4560}
+#pm{position:fixed;inset:0;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;gap:10px}
+#pm[hidden]{display:none}
+#pm button{width:68px;height:68px;font-size:46px;padding:0;background:var(--l);line-height:1}
+</style></head><body>
+<h1>Catur</h1>
+<div id="st"></div>
+<div id="bd"></div>
+<div class="ct">
+<select id="md"><option value="1">Lawan komputer</option><option value="2">2 pemain</option></select>
+<select id="lv"><option value="1">Mudah</option><option value="2" selected>Sedang</option><option value="3">Sulit</option></select>
+</div>
+<div class="ct"><button id="un">Batalkan langkah</button><button id="nw">Game baru</button></div>
+<div id="pm" hidden></div>
+<script>
+const $=id=>document.getElementById(id);
+const V={p:100,n:320,b:330,r:500,q:900,k:0};
+const SY={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
+const D=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+const N=[[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]];
+const RT={63:'K',56:'Q',7:'k',0:'q',60:'KQ',4:'kq'};
+const isW=p=>p<'a', cpu=()=>$('md').value==='1';
+let S,hist=[],sel=-1,targets=[],busy=false,over=false;
+
+function init(){return{b:[...'rnbqkbnr',...Array(8).fill('p'),...Array(32).fill(''),...Array(8).fill('P'),...'RNBQKBNR'],t:'w',cr:'KQkq',ep:-1,lm:null}}
+
+function att(b,sq,w){
+ const r=sq>>3,c=sq&7,pr=r+(w?1:-1);
+ for(const dc of[-1,1]){const cc=c+dc;if(pr>=0&&pr<8&&cc>=0&&cc<8&&b[pr*8+cc]===(w?'P':'p'))return 1}
+ for(const[dr,dc]of N){const rr=r+dr,cc=c+dc;if(rr>=0&&rr<8&&cc>=0&&cc<8&&b[rr*8+cc]===(w?'N':'n'))return 1}
+ for(let k=0;k<8;k++){const[dr,dc]=D[k];let rr=r+dr,cc=c+dc,first=1;
+  while(rr>=0&&rr<8&&cc>=0&&cc<8){const p=b[rr*8+cc];
+   if(p){if(isW(p)===w){const u=p.toUpperCase();if(u==='Q'||(k<4?u==='R':u==='B')||(first&&u==='K'))return 1}break}
+   rr+=dr;cc+=dc;first=0}}
+ return 0}
+
+function gen(s){
+ const b=s.b,w=s.t==='w',out=[];
+ for(let i=0;i<64;i++){const p=b[i];if(!p||isW(p)!==w)continue;
+  const r=i>>3,c=i&7,u=p.toUpperCase(),add=(to,x)=>out.push({f:i,t:to,...x});
+  if(u==='P'){
+   const d=w?-1:1,st=w?6:1,pr=w?0:7;
+   const push=(to,x)=>{if((to>>3)===pr)for(const q of'QRBN')add(to,{p:q});else add(to,x)};
+   if(!b[i+d*8]){push(i+d*8);if(r===st&&!b[i+d*16])add(i+d*16,{dp:1})}
+   for(const dc of[-1,1]){const cc=c+dc;if(cc<0||cc>7)continue;const to=i+d*8+dc;
+    if(b[to]&&isW(b[to])!==w)push(to);else if(to===s.ep)add(to,{ep:1})}
+  }else if(u==='N'||u==='K'){
+   for(const[dr,dc]of(u==='N'?N:D)){const rr=r+dr,cc=c+dc;if(rr<0||rr>7||cc<0||cc>7)continue;const to=rr*8+cc;if(!b[to]||isW(b[to])!==w)add(to)}
+   if(u==='K'&&i===(w?60:4)){
+    if(s.cr.includes(w?'K':'k')&&!b[i+1]&&!b[i+2]&&b[i+3]===(w?'R':'r')&&!att(b,i,!w)&&!att(b,i+1,!w)&&!att(b,i+2,!w))add(i+2,{cs:1});
+    if(s.cr.includes(w?'Q':'q')&&!b[i-1]&&!b[i-2]&&!b[i-3]&&b[i-4]===(w?'R':'r')&&!att(b,i,!w)&&!att(b,i-1,!w)&&!att(b,i-2,!w))add(i-2,{cs:2});
+   }
+  }else{
+   for(const[dr,dc]of(u==='R'?D.slice(0,4):u==='B'?D.slice(4):D)){let rr=r+dr,cc=c+dc;
+    while(rr>=0&&rr<8&&cc>=0&&cc<8){const to=rr*8+cc,x=b[to];if(!x)add(to);else{if(isW(x)!==w)add(to);break}rr+=dr;cc+=dc}}
+  }}
+ return out}
+
+function mk(s,m){
+ const b=s.b.slice(),p=b[m.f],w=isW(p);let cr=s.cr,ep=-1;
+ b[m.t]=m.p?(w?m.p:m.p.toLowerCase()):p;b[m.f]='';
+ if(m.ep)b[m.t+(w?8:-8)]='';
+ if(m.cs===1){b[m.t-1]=b[m.t+1];b[m.t+1]=''}
+ if(m.cs===2){b[m.t+1]=b[m.t-2];b[m.t-2]=''}
+ if(m.dp)ep=(m.f+m.t)/2;
+ for(const q of[m.f,m.t])if(RT[q])cr=cr.replace(new RegExp('['+RT[q]+']','g'),'');
+ return{b,t:w?'b':'w',cr,ep,lm:null}}
+
+const inChk=s=>{const w=s.t==='w';return att(s.b,s.b.indexOf(w?'K':'k'),!w)};
+const legal=s=>gen(s).filter(m=>{const n=mk(s,m),w=s.t==='w';return!att(n.b,n.b.indexOf(w?'K':'k'),!w)});
+
+function ev(b){let s=0;
+ for(let i=0;i<64;i++){const p=b[i];if(!p)continue;const k=p.toLowerCase(),r=i>>3,c=i&7;
+  let v=V[k];if(k!=='k')v+=(7-Math.abs(2*c-7)-Math.abs(2*r-7)+7)*2;
+  if(k==='p')v+=(isW(p)?6-r:r-1)*8;
+  s+=isW(p)?v:-v}
+ return s}
+
+function ab(s,d,a,B){
+ const ms=legal(s);
+ if(!ms.length)return inChk(s)?-99999-d:0;
+ if(d===0)return(s.t==='w'?1:-1)*ev(s.b);
+ const sc=m=>s.b[m.t]?V[s.b[m.t].toLowerCase()]:0;
+ ms.sort((x,y)=>sc(y)-sc(x));
+ for(const m of ms){const v=-ab(mk(s,m),d-1,-B,-a);if(v>=B)return B;if(v>a)a=v}
+ return a}
+
+function ai(){
+ const d=+$('lv').value,ms=legal(S);let best=null,bv=-1e9;
+ for(const m of ms){const v=-ab(mk(S,m),d-1,-1e9,1e9)+Math.random()*(d===1?150:8);if(v>bv){bv=v;best=m}}
+ busy=false;play(best)}
+
+function render(){
+ const bd=$('bd');bd.innerHTML='';
+ const ms=legal(S),w=S.t==='w',chk=inChk(S),kk=S.b.every(p=>!p||p.toLowerCase()==='k');
+ over=!ms.length||kk;
+ for(let i=0;i<64;i++){const d=document.createElement('div'),p=S.b[i];
+  d.className='q '+(((i>>3)+(i&7))%2?'d':'l');
+  if(S.lm&&(i===S.lm.f||i===S.lm.t))d.classList.add('lm');
+  if(i===sel)d.classList.add('sel');
+  if(chk&&p===(w?'K':'k'))d.classList.add('ck');
+  const m=targets.find(x=>x.t===i);
+  if(m){d.classList.add('tg');if(p||m.ep)d.classList.add('cp')}
+  if(p){d.textContent=SY[p.toLowerCase()]+'\uFE0E';d.classList.add(isW(p)?'w':'k')}
+  d.onclick=()=>tap(i);bd.appendChild(d)}
+ $('st').textContent=kk?'Remis: bidak tidak cukup untuk skakmat':
+  !ms.length?(chk?'Skakmat! '+(w?'Hitam':'Putih')+' menang':'Remis: tidak ada langkah sah (stalemate)'):
+  cpu()&&!w?'Komputer berpikir…':(chk?'Skak! ':'')+'Giliran '+(w?'Putih':'Hitam')}
+
+function tap(i){
+ if(busy||over||(cpu()&&S.t==='b'))return;
+ const p=S.b[i],ms=targets.filter(x=>x.t===i);
+ if(sel>=0&&ms.length)return ms.length>1?promo(ms):play(ms[0]);
+ if(p&&isW(p)===(S.t==='w')){sel=i;targets=legal(S).filter(m=>m.f===i)}else{sel=-1;targets=[]}
+ render()}
+
+function promo(ms){
+ const pm=$('pm');pm.innerHTML='';pm.hidden=false;
+ for(const m of ms){const b=document.createElement('button');
+  b.textContent=SY[m.p.toLowerCase()]+'\uFE0E';b.className=S.t==='w'?'w':'k';
+  b.onclick=()=>{pm.hidden=true;play(m)};pm.appendChild(b)}}
+
+function play(m){
+ hist.push(S);S=mk(S,m);S.lm={f:m.f,t:m.t};sel=-1;targets=[];render();
+ if(!over&&cpu()&&S.t==='b'){busy=true;setTimeout(ai,80)}}
+
+function reset(){S=init();hist=[];sel=-1;targets=[];busy=false;$('pm').hidden=true;render()}
+$('nw').onclick=reset;$('md').onchange=reset;
+$('un').onclick=()=>{
+ if(busy||!hist.length)return;
+ const n=cpu()&&S.t==='w'&&hist.length>=2?2:1;
+ for(let k=0;k<n;k++)S=hist.pop();
+ sel=-1;targets=[];render()};
+reset();
+</script></body></html>
